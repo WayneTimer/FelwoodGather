@@ -6,20 +6,31 @@ Author: nor3, 0ldi, sunzhuoshi
 
 -- constant definition
 
-FELWOODGATHER_VERSION="0.9.11";
+local FELWOODGATHER_VERSION="0.9.11";
+local FELWOODGATHER_TIMER = 1500;
+local FELWOODGATHER_TIMER_WARN1 = 300;
+local FELWOODGATHER_TIMER_WARN2 = 60;
+local FELWOODGATHER_CHECK_INTERVAL=3.0;
+local FELWOODGATHER_NOTIFY=(SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 0;
+local FWG_BROADCAST_HEADER="<FWGBRDCST>";
+local FELWOODGATHER_ADDON_MSG_PREFIX="FWG";
+local FELWOODGATHER_SONGFLOWER_SPELL_ID=15366;
 
-FELWOODGATHER_TIMER = 1500;
-FELWOODGATHER_TIMER_WARN1 = 300;
-FELWOODGATHER_TIMER_WARN2 = 60;
-FELWOODGATHER_CHECK_INTERVAL=3.0;
-FELWOODGATHER_NOTIFY=(SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 0;
-FWG_BROADCAST_HEADER="<FWGBRDCST>";
-FELWOODGATHER_ADDON_MSG_PREFIX="FWG";
-FELWOODGATHER_SONGFLOWER_SPELL_ID=15366;
-FELWOODGATHER_MAX_PARTY_MEMBERS=4;
-FELWOODGATHER_MAX_RAID_MEMBERS=40;
+local FELWOODGATHER_ACTIVE = false;
 
-FELWOODGATHER_ACTIVE = false;
+local FelwoodMainMenu_Initialize;
+
+function FelwoodGather_GetVersion()
+	return FELWOODGATHER_VERSION;
+end
+
+function FelwoodGather_GetTimer()
+	return FELWOODGATHER_TIMER;
+end
+
+function FelwoodGather_SetActive(active)
+	FELWOODGATHER_ACTIVE = active and true or false;
+end
 FelwoodGather_WorldMapDetailFrameWidth = 0;
 FelwoodGather_WorldMapDetailFrameHeight = 0;
 FelwoodGather_Config = {
@@ -763,6 +774,7 @@ function FelwoodGather_MainDraw()
 	local eta;
 	local etatext;
 	local seentext;
+	local mnX, mnY, est, spent, d, h, m, s;
 	for n, Objs in pairs(FelwoodGather_WorldObjs) do 
 		-- set texture
 		local mainNoteTexture = getglobal("FelwoodMain"..n.."Texture");
@@ -1050,6 +1062,7 @@ end
 function FelwoodGather_OnUpdate()
 	FelwoodGather_DebugPrint("FelwoodGather_OnUpdate called");
 	local curTime = GetTime();
+	local eta;
 
 	if (curTime > FelwoodGather_Latest.timer + FELWOODGATHER_TIMER ) then
 		FelwoodGather_Latest.index = 0;

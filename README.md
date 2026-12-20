@@ -1,5 +1,10 @@
-# FelwoodGather + FuBar_FwgFu
+# FelwoodGather
+
 FelwoodGather helps you and your team mate with felwood fruit gathering, location and timer management. Whipper Root Tuber, Windblossom berries, Songflower, and Night Dragon's Breath are available. This addon's main purpose is the timer management for each objects easily.
+
+# Supported client
+
+This repository supports **World of Warcraft: Forever** only (interface `16001`, Mainline 12.x / camelot UI codebase, Lua 5.1). Older game clients are not supported.
 
 # Original creator
 [nor3](https://wow.curseforge.com/addons/project-1384/)     
@@ -8,29 +13,28 @@ FelwoodGather helps you and your team mate with felwood fruit gathering, locatio
 # Showcase
 ![](https://legacy.curseforge.com/media/images/2/164/felwoodgather-world-map-view.jpg)![](https://legacy.curseforge.com/media/images/2/165/felwoodgather-minimap-support.jpg)
 
-# WoW Forever support
+# WoW Forever notes
 
-This fork targets `World of Warcraft: Forever` (无限, interface `16001`, Mainline 12.x / camelot UI codebase, Lua 5.1).
+This fork targets `World of Warcraft: Forever` (无限, interface `16001`). Adaptations for this client:
 
-Changes for the new client:
-
-* Both `.toc` files now declare `## Interface: 16001`.
-* Events and frame hooks were updated for the current client: `WORLD_MAP_UPDATE` / `CLOSE_WORLD_MAP` were replaced with `WorldMapFrame` `OnShow` / `OnHide` hooks, the world map overlay is attached to `WorldMapFrame:GetCanvas()`, configuration initialisation moved from `VARIABLES_LOADED` to `PLAYER_LOGIN`, and the `FWG` addon message prefix is registered with `C_ChatInfo.RegisterAddonMessagePrefix`.
-* Removed legacy APIs that do not exist in the current client: `MouseIsOver` (now `:IsMouseOver()`), `UnitAura` (now `C_UnitAuras.GetPlayerAuraBySpellID` / `C_UnitAuras.GetAuraDataByIndex`), `LE_PARTY_CATEGORY_HOME`, `UNKNOWNOBJECT`, `TOOLTIP_DEFAULT_*` and the old `OptionsCheckButtonTemplate` / `OptionsButtonTemplate` templates.
-* Added secret-value (`issecretvalue` / `canaccessvalue`) guards for unit names, classes, unit comparisons, aura data and chat payloads (12.0+ restricted states such as combat and chat lockdown), and respect chat/addon-message lockdown before sending.
+* Both `.toc` files declare `## Interface: 16001`.
+* World map hooks: `WORLD_MAP_UPDATE` / `CLOSE_WORLD_MAP` are replaced by `WorldMapFrame` `OnShow` / `OnHide` hooks, and the world map overlay is attached to `WorldMapFrame:GetCanvas()`. Configuration initialisation moved from `VARIABLES_LOADED` to `PLAYER_LOGIN`, and the `FWG` addon message prefix is registered with `C_ChatInfo.RegisterAddonMessagePrefix`.
+* Current client APIs are used: `:IsMouseOver()` instead of `MouseIsOver`, `C_UnitAuras.GetPlayerAuraBySpellID` / `C_UnitAuras.GetAuraDataByIndex` instead of `UnitAura`; the removed `LE_PARTY_CATEGORY_HOME`, `UNKNOWNOBJECT` and `TOOLTIP_DEFAULT_*` globals are no longer used.
+* Secret-value (`issecretvalue` / `canaccessvalue`) guards cover unit names, classes, unit comparisons, aura data and chat payloads, and chat/addon-message sending respects the client's lockdown state.
 * Minimap POIs are positioned relative to the `Minimap` frame instead of the old hard-coded `MinimapCluster` offsets, and the menu no longer relies on the removed `UIDROPDOWNMENU_MENU_VALUE` / `UIDROPDOWNMENU_MENU_LEVEL` globals.
-* `OptionsCheckButtonTemplate` -> `InterfaceOptionsCheckButtonTemplate`, `OptionsButtonTemplate` -> `UIPanelButtonTemplate`, options frames inherit `BackdropTemplate`, and `FelwoodMainTemplate` is a plain `Button` instead of `ActionButtonTemplate`.
+* Options frames use `InterfaceOptionsCheckButtonTemplate` / `UIPanelButtonTemplate` and inherit `BackdropTemplate`; `FelwoodMainTemplate` is a plain `Button` instead of `ActionButtonTemplate`.
 * Keybindings no longer depend on the removed `keystate` global.
 
-Note: `FuBar_FwgFu` still requires the legacy `Ace` / `FuBar` libraries (not part of this repository) and is not usable on WoW Forever unless those libraries are ported. The main `FelwoodGather` addon has no external dependencies.
+`FuBar_FwgFu` is kept in this repository for reference only and is not supported on WoW Forever: it still requires the legacy `Ace` / `FuBar` libraries (not part of this repository), which are not available for this client. The main `FelwoodGather` addon has no external dependencies.
 
 # Changelog
-* Changed announce format to show coords    
+* 0.9.11: Added WoW Forever (interface 16001) support. Only WoW Forever is supported now.
+* Changed announce format to show coords
 
-Based on `FelwoodGather 0.98` & `FuBar_FwgFu 0.10`
+This fork is based on `FelwoodGather 0.98` & `FuBar_FwgFu 0.10`.
 
-# Instalation
-Put `FelwoodGather`, `FuBar_FwgFu` folders to `World of Warcraft\Interface\AddOns`
+# Installation
+Copy the `FelwoodGather` folder into `World of Warcraft\Interface\AddOns`.
 
 # Detailed description
 Feature   
@@ -43,7 +47,7 @@ Feature
 * Reset/announce/share/start/clear the timer from popup menu.
 * Original minimap window.
 Usage
-You can use it only drop the files to AddOns folder. No required dependancy. You can see the information on felwood map window.
+Drop the `FelwoodGather` folder into `Interface/AddOns`. No required dependencies. You can see the information on felwood map window.
 
 Commands
 slash command is /fwg or /felwoodgather. following subcommands available.
@@ -82,8 +86,4 @@ You can key binding following functions. Toggle Config Window - Same as /fwg con
 Timers  
 You will see the timer on world map. ETA > notification 1 - green label notification 2
 
-FuBar - FwgFu (FelwoodGatherFu) is a FuBar plugin for FelwoodGather.  
-It display compact information of FelwoodGather timer on FuBar.  
-It can also trigger FelwoodGather functions from right click menu.  
-
-You can insert next spawn timer infomation to chat edit box by shift+click. 
+FuBar - FwgFu (FelwoodGatherFu) is a legacy FuBar plugin included in this repository for reference only. FuBar is not available on WoW Forever, so it is not supported here.

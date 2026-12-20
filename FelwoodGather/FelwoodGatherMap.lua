@@ -4,7 +4,9 @@ Timer manager for felwood fruit gathering.
 Author: nor3, 0ldi, sunzhuoshi
 ]]--
 
-FELWOODGATHER_MAP_INTERVAL = 0.5;
+local FELWOODGATHER_MAP_INTERVAL = 0.5;
+local FELWOODGATHER_MAX_PARTY_MEMBERS = 4;
+local FELWOODGATHER_MAX_RAID_MEMBERS = 40;
 FelwoodGather_WrapperFrameWidth = 0;
 FelwoodGather_WrapperFrameHeight = 0;
 
@@ -17,7 +19,7 @@ FelwoodGatherMap_Config={
 	lock = false
 };
 
-FWG_MapCoords = {
+local FWG_MapCoords = {
 	offset_x = 0.325697, -- 327 / 1004
 	offset_y = 0.053892, -- 36 / 668
 	width  = 0.330677, -- 332 / 1004
@@ -282,7 +284,7 @@ function FelwoodGatherMap_Draw()
 			eta = nil;
 			etatext = FWG_NO_TIMER;
 		else
-			eta = (Objs.timer + FELWOODGATHER_TIMER) - GetTime();
+			eta = (Objs.timer + FelwoodGather_GetTimer()) - GetTime();
 			local est;
 			if(eta < 0 ) then
 				est = "-";
@@ -464,7 +466,7 @@ function FelwoodGatherMap_ResetMapPosition()
 end
 
 function FelwoodGatherMap_ShowFrame()
-	FELWOODGATHER_ACTIVE = true;
+	FelwoodGather_SetActive(true);
 	FelwoodGatherMap_UpdateAlpha();
 	FWG_Frame:Show();
 	FelwoodGatherMap_UpdateScale();
@@ -489,7 +491,7 @@ function FelwoodGatherMap_ContextMenu_Initialize(self, level, value)
 	local info = {};
 
 	info.isTitle = true;
-	info.text = FELWOODGATHER_FELWOODGATHER.." "..FELWOODGATHER_VERSION;
+	info.text = FELWOODGATHER_FELWOODGATHER.." "..FelwoodGather_GetVersion();
 	UIDropDownMenu_AddButton(info);
 
 	info = {};

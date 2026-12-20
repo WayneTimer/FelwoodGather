@@ -1,4 +1,4 @@
-## Interface: 11200
+## Interface: 16001
 ## Title: FelwoodGather
 ## Notes: Timer manager for felwood fruit gathering.
 ## Author: nor3

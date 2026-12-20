@@ -6,16 +6,31 @@ Author: nor3, 0ldi, sunzhuoshi
 
 -- constant definition
 
-FELWOODGATHER_VERSION="0.9.10";
+local FELWOODGATHER_VERSION="0.9.11";
+local FELWOODGATHER_TIMER = 1500;
+local FELWOODGATHER_TIMER_WARN1 = 300;
+local FELWOODGATHER_TIMER_WARN2 = 60;
+local FELWOODGATHER_CHECK_INTERVAL=3.0;
+local FELWOODGATHER_NOTIFY=(SOUNDKIT and SOUNDKIT.TELL_MESSAGE) or 0;
+local FWG_BROADCAST_HEADER="<FWGBRDCST>";
+local FELWOODGATHER_ADDON_MSG_PREFIX="FWG";
+local FELWOODGATHER_SONGFLOWER_SPELL_ID=15366;
 
-FELWOODGATHER_TIMER = 1500;
-FELWOODGATHER_TIMER_WARN1 = 300;
-FELWOODGATHER_TIMER_WARN2 = 60;
-FELWOODGATHER_CHECK_INTERVAL=3.0;
-FELWOODGATHER_NOTIFY=SOUNDKIT.TELL_MESSAGE;
-FWG_BROADCAST_HEADER="<FWGBRDCST>";
+local FELWOODGATHER_ACTIVE = false;
 
-FELWOODGATHER_ACTIVE = false;
+local FelwoodMainMenu_Initialize;
+
+function FelwoodGather_GetVersion()
+	return FELWOODGATHER_VERSION;
+end
+
+function FelwoodGather_GetTimer()
+	return FELWOODGATHER_TIMER;
+end
+
+function FelwoodGather_SetActive(active)
+	FELWOODGATHER_ACTIVE = active and true or false;
+end
 FelwoodGather_WorldMapDetailFrameWidth = 0;
 FelwoodGather_WorldMapDetailFrameHeight = 0;
 FelwoodGather_Config = {
@@ -328,38 +343,86 @@ FelwoodGather_MinimapScales[3] = { xscale = 19321.8, yscale = 12992.7 };
 FelwoodGather_MinimapScales[4] = { xscale = 25650.4, yscale = 17253.2 };
 FelwoodGather_MinimapScales[5] = { xscale = 38787.7, yscale = 26032.1 };
 
--- wrapper functions 
-function FelwoodGather_GetPlayerMapPosition(unit)
-	if (not unit) then 
-		unit = 'player';
-	end 
-	local MapID = C_Map.GetBestMapForUnit(unit);
-	local x, y = 0, 0;
-	if MapID then
-		local position = C_Map.GetPlayerMapPosition(MapID, unit);
-		if (position) then 
-			x, y = position:GetXY();
-		end 
+-- wrapper functions
+function FelwoodGather_CanSendAddonMessage()
+	if (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
+		return false;
 	end
-	return x, y;
+	if (C_ChatInfo and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted()) then
+		return false;
+	end
+	return true;
+end
+
+function FelwoodGather_CanSendChatMessage()
+	if (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
+		return false;
+	end
+	return true;
+end
+
+function FelwoodGather_SendAddonMessage(message, channel)
+	if (not FelwoodGather_CanSendAddonMessage()) then
+		return false;
+	end
+	if (issecretvalue and (issecretvalue(message) or issecretvalue(channel))) then
+		return false;
+	end
+	if ((not channel) or (not message)) then
+		return false;
+	end
+	C_ChatInfo.SendAddonMessage(FELWOODGATHER_ADDON_MSG_PREFIX, message, channel);
+	return true;
+end
+
+function FelwoodGather_GetPlayerMapPosition(unit)
+	if (not unit) then
+		unit = 'player';
+	end
+	local positionUnit = unit;
+	if (strsub(positionUnit, 1, 4) == "raid") then
+		-- C_Map position APIs only work for the player and party members.
+		positionUnit = "party" .. strsub(positionUnit, 5);
+	end
+	local mapID = C_Map.GetBestMapForUnit(positionUnit);
+	if (mapID) then
+		local position = C_Map.GetPlayerMapPosition(mapID, positionUnit);
+		if (position) then
+			return position:GetXY();
+		end
+	end
+	return 0, 0;
 end
 
 function FelwoodGather_GetCorpseMapPosition()
-	local MapID = C_Map.GetBestMapForUnit('player');
-	return C_DeathInfo.GetCorpseMapPosition(MapID);
-end 
+	local mapID = C_Map.GetBestMapForUnit('player');
+	if (not mapID) then
+		return nil;
+	end
+	return C_DeathInfo.GetCorpseMapPosition(mapID);
+end
 
 function FelwoodGather_GetNumRaidMembers()
-	local number = 0;
-	local InRaid = UnitInRaid('player');
-	if (InRaid) then
-		number = GetNumGroupMembers(LE_PARTY_CATEGORY_HOME);
+	local inRaid = UnitInRaid('player');
+	if (issecretvalue and issecretvalue(inRaid)) then
+		return 0;
 	end
-	return number;
-end 
+	if (inRaid and inRaid > 0) then
+		local number = GetNumGroupMembers();
+		if (issecretvalue and issecretvalue(number)) then
+			return 0;
+		end
+		return number or 0;
+	end
+	return 0;
+end
 
 function FelwoodGather_GetNumPartyMembers()
-	return GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME);
+	local number = GetNumSubgroupMembers();
+	if (issecretvalue and issecretvalue(number)) then
+		return 0;
+	end
+	return number or 0;
 end
 
 function FelwoodGather_GetNotificationChannel()
@@ -368,7 +431,7 @@ function FelwoodGather_GetNotificationChannel()
 		channel = "RAID";
 	elseif (FelwoodGather_GetNumPartyMembers() > 0) then
 		channel = "PARTY";
-	end	
+	end
 	return channel;
 end
 
@@ -376,10 +439,9 @@ end
 
 function FelwoodGather_OnLoad(self)
 	-- Event Registration
-	-- self:RegisterEvent("WORLD_MAP_UPDATE");
-	-- self:RegisterEvent("CLOSE_WORLD_MAP");
 	self:RegisterEvent("ADDON_LOADED");
-	self:RegisterEvent("VARIABLES_LOADED");
+	self:RegisterEvent("PLAYER_LOGIN");
+	self:RegisterEvent("PLAYER_ENTERING_WORLD");
 	self:RegisterEvent("CHAT_MSG_LOOT");
 	self:RegisterEvent("ZONE_CHANGED_NEW_AREA");
 	self:RegisterEvent("CHAT_MSG_RAID");
@@ -388,12 +450,64 @@ function FelwoodGather_OnLoad(self)
 	self:RegisterEvent("UNIT_AURA");
 	self:RegisterEvent("CHAT_MSG_ADDON");
 
+	-- Register the prefix so addon messages are delivered to CHAT_MSG_ADDON.
+	if (C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix) then
+		C_ChatInfo.RegisterAddonMessagePrefix(FELWOODGATHER_ADDON_MSG_PREFIX);
+	end
+
+	-- WORLD_MAP_UPDATE / CLOSE_WORLD_MAP no longer exist; hook WorldMapFrame instead.
+	FelwoodGather_HookWorldMap();
+
 	-- command registration
 	SLASH_FELWOODGATHER1="/felwoodgather";
 	SLASH_FELWOODGATHER2="/fwg";
 
 	SlashCmdList["FELWOODGATHER"] = function (msg)
 		FelwoodGather_SlashCmd(msg);
+	end
+end
+
+function FelwoodGather_HookWorldMap()
+	if (FelwoodGather_WorldMapHooked) then
+		return;
+	end
+	if (WorldMapFrame and WorldMapFrame.HookScript) then
+		FelwoodGather_WorldMapHooked = true;
+		WorldMapFrame:HookScript("OnShow", FelwoodGather_WorldMap_OnShow);
+		WorldMapFrame:HookScript("OnHide", FelwoodGather_WorldMap_OnHide);
+	end
+end
+
+function FelwoodGather_InitConfig()
+	if (FelwoodGather_Config.notify == nil) then
+		FelwoodGather_Config.notify = true;
+	end
+	if (FelwoodGather_Config.warn1 == nil) then
+		FelwoodGather_Config.warn1 = FELWOODGATHER_TIMER_WARN1;
+	end
+	if (FelwoodGather_Config.warn2 == nil) then
+		FelwoodGather_Config.warn2 = FELWOODGATHER_TIMER_WARN2;
+	end
+	if (FelwoodGather_Config.acceptTimer == nil) then
+		FelwoodGather_Config.acceptTimer = true;
+	end
+	if (FelwoodGather_Config.alpha == nil) then
+		FelwoodGather_Config.alpha = 0.7;
+	end
+	if (FelwoodGather_Config.scale == nil) then
+		FelwoodGather_Config.scale = 12;
+	end
+	if (FelwoodGather_Config.countdown == nil) then
+		FelwoodGather_Config.countdown = 5;
+	end
+	if (FelwoodGather_Config.minimap == nil) then
+		FelwoodGather_Config.minimap = true;
+	end
+	if (FelwoodGather_Config.minimapInterval == nil) then
+		FelwoodGather_Config.minimapInterval = 0.3;
+	end
+	if (FelwoodGather_Config.useMsg == nil) then
+		FelwoodGather_Config.useMsg = true;
 	end
 end
 
@@ -424,116 +538,148 @@ function FelwoodGather_SlashCmd(msg)
 end
 
 
-function FelwoodGather_IsActivate() 
-	local mapID = C_Map.GetBestMapForUnit("player");
-	if mapID then
-		info = C_Map.GetMapInfo(mapID);
-		if (info.name == FWG_FELWOOD_MAPNAME) then
+function FelwoodGather_IsFelwoodMapID(mapID)
+	if (not mapID or not FWG_FELWOOD_MAPNAME) then
+		return false;
+	end
+	local visited = {};
+	while (mapID) do
+		if (visited[mapID]) then
+			break;
+		end
+		visited[mapID] = true;
+		local info = C_Map.GetMapInfo(mapID);
+		if (not info) then
+			break;
+		end
+		local name = info.name;
+		if (name and name ~= "" and (name == FWG_FELWOOD_MAPNAME or strfind(FWG_FELWOOD_MAPNAME, name, 1, true))) then
 			return true;
 		end
+		if (not info.parentMapID or info.parentMapID == 0) then
+			break;
+		end
+		mapID = info.parentMapID;
 	end
 	return false;
+end
+
+function FelwoodGather_IsActivate()
+	return FelwoodGather_IsFelwoodMapID(C_Map.GetBestMapForUnit("player"));
+end
+
+function FelwoodGather_WorldMap_Update()
+	if (not FelwoodMapOverlayFrame) then
+		return;
+	end
+	local mapID = nil;
+	if (WorldMapFrame and WorldMapFrame.GetMapID) then
+		mapID = WorldMapFrame:GetMapID();
+	end
+	if (not mapID) then
+		mapID = C_Map.GetBestMapForUnit("player");
+	end
+	FELWOODGATHER_ACTIVE = FelwoodGather_IsFelwoodMapID(mapID);
+	if (not FELWOODGATHER_ACTIVE) then
+		FelwoodMapOverlayFrame:Hide();
+		FelwoodGather_HideAll();
+		return;
+	end
+	local canvas = nil;
+	if (WorldMapFrame and WorldMapFrame.GetCanvas) then
+		canvas = WorldMapFrame:GetCanvas();
+	end
+	if (not canvas) then
+		canvas = WorldMapFrame;
+	end
+	if (not canvas) then
+		return;
+	end
+	FelwoodMapOverlayFrame:SetParent(canvas);
+	FWGMapTooltip:SetParent(canvas);
+	local frameLevel = 0;
+	if (canvas.GetFrameLevel) then
+		frameLevel = canvas:GetFrameLevel() or 0;
+	end
+	FelwoodMapOverlayFrame:SetFrameLevel(frameLevel + 1);
+	FelwoodMapOverlayFrame1:SetFrameLevel(frameLevel + 2);
+	FWGMapTooltip:SetFrameLevel(frameLevel + 3);
+	FelwoodMapOverlayFrame:ClearAllPoints();
+	FelwoodMapOverlayFrame:SetPoint("TOPLEFT", canvas, "TOPLEFT", 0, 0);
+	FelwoodGather_WorldMapDetailFrameWidth = canvas:GetWidth();
+	FelwoodGather_WorldMapDetailFrameHeight = canvas:GetHeight();
+	FelwoodMapOverlayFrame:SetWidth(FelwoodGather_WorldMapDetailFrameWidth);
+	FelwoodMapOverlayFrame:SetHeight(FelwoodGather_WorldMapDetailFrameHeight);
+	FelwoodMapOverlayFrame1:SetWidth(FelwoodGather_WorldMapDetailFrameWidth);
+	FelwoodMapOverlayFrame1:SetHeight(FelwoodGather_WorldMapDetailFrameHeight);
+	FelwoodMapOverlayFrame:Show();
+	FelwoodGather_MainDraw();
+end
+
+function FelwoodGather_WorldMap_OnShow()
+	FelwoodGather_WorldMap_Update();
+end
+
+function FelwoodGather_WorldMap_OnHide()
+	if (FelwoodMapOverlayFrame) then
+		FelwoodMapOverlayFrame:Hide();
+	end
+	FELWOODGATHER_ACTIVE = FelwoodGather_IsActivate();
 end
 
 
 -- OnEvent handler for main window
 function FelwoodGather_OnEvent(self, event, ...)
-	local args = {...};
-	if (strfind(event, "CHAT_MSG_LOOT")) then
-		FelwoodGather_CheckAndStart(args[1]);
-	elseif ( event == "UNIT_AURA") then
-		if (args[1]=="player") then
+	local arg1, arg2 = ...;
+	if (event == "CHAT_MSG_LOOT") then
+		if (not issecretvalue or not issecretvalue(arg1)) then
+			FelwoodGather_CheckAndStart(arg1);
+		end
+	elseif (event == "UNIT_AURA") then
+		if ((not issecretvalue or not issecretvalue(arg1)) and arg1 == "player") then
 			FelwoodGather_CheckBuffAndStart();
 		end
-	elseif (event == "WORLD_MAP_UPDATE") then
-		FELWOODGATHER_ACTIVE = FelwoodGather_IsActivate();
-		if ( FELWOODGATHER_ACTIVE ) then
-			FelwoodMapOverlayFrame:SetParent("WorldMapFrame");
-			FWGMapTooltip:SetParent("WorldMapFrame");
-			FWGMapTooltip:SetFrameLevel(FelwoodMapOverlayFrame1:GetFrameLevel()+1)
-			FelwoodMapOverlayFrame:SetPoint("TOPLEFT", "WorldMapFrame","TOPLEFT", 0, 0);
-			FelwoodGather_WorldMapDetailFrameWidth = WorldMapFrame:GetWidth();
-			FelwoodGather_WorldMapDetailFrameHeight = WorldMapFrame:GetHeight();
-			FelwoodMapOverlayFrame:Show();
-			FelwoodGather_MainDraw();
-		else
-			FelwoodGather_HideAll();
-		end
-	elseif ( event == "CLOSE_WORLD_MAP") then
-		FelwoodMapOverlayFrame:Hide();
-		FelwoodGather_MainDraw();
-	elseif( event == "ADDON_LOADED") then
-		if( arg1 == FELWOODGATHER_FELWOODGATHER ) then
+	elseif (event == "ADDON_LOADED") then
+		if (arg1 == FELWOODGATHER_FELWOODGATHER) then
 			-- myAddOns support
 --			if ( myAddOnsFrame_Register ) then
 --				myAddOnsFrame_Register(FelwoodGather_Details, FelwoodGather_Help);
 --			end
-			-- store MapWindow size
-			FelwoodGather_WorldMapDetailFrameWidth = WorldMapFrame:GetWidth();
-			FelwoodGather_WorldMapDetailFrameHeight = WorldMapFrame:GetHeight();
+			FelwoodGather_HookWorldMap();
 			FelwoodGather_Print("FelwoodGather by nor3, 0ldi, sunzhuoshi ver."..FELWOODGATHER_VERSION.." loaded.");
+		elseif (arg1 == "Blizzard_WorldMap") then
+			FelwoodGather_HookWorldMap();
 		end
-	elseif (event == "VARIABLES_LOADED") then
-
-		local playerName = UnitName("player");
+	elseif (event == "PLAYER_LOGIN") then
+		FelwoodGather_HookWorldMap();
 		UIDropDownMenu_Initialize(FelwoodMainMenu, FelwoodMainMenu_Initialize, "MENU");
-		-- TODO make charscter depends settings.
-		if ((playerName) and (playerName ~= UNKNOWNOBJECT)) then
--- TODO
-			if( FelwoodGather_Config.notify == nil ) then
-				FelwoodGather_Config.notify = true;
-			end
-			if( FelwoodGather_Config.warn1 == nil ) then
-				FelwoodGather_Config.warn1 = FELWOODGATHER_TIMER_WARN1;
-			end
-			if( FelwoodGather_Config.warn2 == nil ) then
-				FelwoodGather_Config.warn2 = FELWOODGATHER_TIMER_WARN2;
-			end
-			if( FelwoodGather_Config.acceptTimer == nil ) then
-				FelwoodGather_Config.acceptTimer = true;
-			end
-			if( FelwoodGather_Config.alpha == nil ) then
-				FelwoodGather_Config.alpha = 0.7;
-			end
-			if( FelwoodGather_Config.scale == nil ) then
-				FelwoodGather_Config.scale = 12;
-			end
-			if( FelwoodGather_Config.countdown == nil ) then
-				FelwoodGather_Config.countdown = 5;
-			end
-			if ( FelwoodGather_Config.minimap == nil ) then
-				FelwoodGather_Config.minimap = true;
-			end
-			if ( FelwoodGather_Config.minimapInterval == nil ) then
-				FelwoodGather_Config.minimapInterval = 0.3;
-			end
-			if ( FelwoodGather_Config.useMsg == nil ) then
-				FelwoodGather_Config.useMsg = true;
-			end
-		end
+		FelwoodGather_InitConfig();
 		FelwoodGather_Options_Init();
-	elseif ( event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD") then
-		local curZone = GetRealZoneText();
-		if( (curZone ~= nil) and curZone ~= FWG_FELWOOD_MAPNAME) then
+		FELWOODGATHER_ACTIVE = FelwoodGather_IsActivate();
+	elseif (event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD") then
+		FELWOODGATHER_ACTIVE = FelwoodGather_IsActivate();
+		if (not FELWOODGATHER_ACTIVE) then
 			FelwoodGather_HideMinimapPOI();
 		end
-	elseif( event == "CHAT_MSG_RAID" or event == "CHAT_MSG_RAID_LEADER" ) then
+		if (WorldMapFrame and WorldMapFrame:IsShown()) then
+			FelwoodGather_WorldMap_Update();
+		end
+	elseif (event == "CHAT_MSG_RAID" or event == "CHAT_MSG_RAID_LEADER" or event == "CHAT_MSG_PARTY") then
 		if (not FELWOODGATHER_ACTIVE) then
 			return;
 		end
-		if (strsub(arg1, 1, string.len(FWG_BROADCAST_HEADER)) == FWG_BROADCAST_HEADER) then
-			FelwoodGather_ParseMessage(arg1);
+		if (not issecretvalue or not issecretvalue(arg1)) then
+			if (strsub(arg1, 1, string.len(FWG_BROADCAST_HEADER)) == FWG_BROADCAST_HEADER) then
+				FelwoodGather_ParseMessage(arg1);
+			end
 		end
-	elseif( event == "CHAT_MSG_PARTY") then
-		if (not FELWOODGATHER_ACTIVE) then
-			return;
-		end
-		if (strsub(arg1, 1, string.len(FWG_BROADCAST_HEADER)) == FWG_BROADCAST_HEADER) then
-			FelwoodGather_ParseMessage(arg1);
-		end
-	elseif ( event == "CHAT_MSG_ADDON" ) then
-		if (  arg1 == "FWG" ) then
-			FelwoodGather_ParseMessage(arg2);
+	elseif (event == "CHAT_MSG_ADDON") then
+		if (not issecretvalue or not issecretvalue(arg1)) then
+			if (arg1 == FELWOODGATHER_ADDON_MSG_PREFIX) then
+				if (not issecretvalue or not issecretvalue(arg2)) then
+					FelwoodGather_ParseMessage(arg2);
+				end
+			end
 		end
 	else
 		FelwoodGather_Print("Unknown event: "..event);
@@ -548,6 +694,18 @@ function FelwoodGather_MapUpdate(self, elapsed)
 		FelwoodGather_UpdateMapTimer = FelwoodGather_UpdateMapTimer + elapsed;
 		if (FelwoodGather_UpdateMapTimer > FELWOODGATHER_CHECK_INTERVAL) then
 			FelwoodGather_UpdateMapTimer = 0;
+			local parent = FelwoodMapOverlayFrame:GetParent();
+			if (parent and parent.GetWidth and parent.GetHeight) then
+				local width, height = parent:GetWidth(), parent:GetHeight();
+				if (width and height and (width ~= FelwoodGather_WorldMapDetailFrameWidth or height ~= FelwoodGather_WorldMapDetailFrameHeight)) then
+					FelwoodGather_WorldMapDetailFrameWidth = width;
+					FelwoodGather_WorldMapDetailFrameHeight = height;
+					FelwoodMapOverlayFrame:SetWidth(width);
+					FelwoodMapOverlayFrame:SetHeight(height);
+					FelwoodMapOverlayFrame1:SetWidth(width);
+					FelwoodMapOverlayFrame1:SetHeight(height);
+				end
+			end
 			FelwoodGather_MainDraw();
 		end
 	end
@@ -591,9 +749,15 @@ function FelwoodGather_ParseMessage(msg)
 	if( not FelwoodGather_Config.acceptTimer ) then
 		return;
 	end
-	local useless1, useless2, var0, var1, var2, var3 = string.find(msg, FELWOODGATHER_PARSE_FORMAT);
+	if (issecretvalue and issecretvalue(msg)) then
+		return;
+	end
+	if (not msg) then
+		return;
+	end
+	local _, _, var0, var1, var2, var3 = string.find(msg, FELWOODGATHER_PARSE_FORMAT);
 --	FelwoodGather_Print(useless1 .. ", "..  useless2 .. ", "..  var1 .. ", "..  var2);
-	curTime = GetTime();
+	local curTime = GetTime();
 	if ( tonumber(var1) and tonumber(var2) and tonumber(var3)) then
 		FelwoodGather_SetTimer(tonumber(var1), curTime + tonumber(var2)*60 + tonumber(var3) - FELWOODGATHER_TIMER);
 	end
@@ -610,6 +774,7 @@ function FelwoodGather_MainDraw()
 	local eta;
 	local etatext;
 	local seentext;
+	local mnX, mnY, est, spent, d, h, m, s;
 	for n, Objs in pairs(FelwoodGather_WorldObjs) do 
 		-- set texture
 		local mainNoteTexture = getglobal("FelwoodMain"..n.."Texture");
@@ -728,25 +893,58 @@ function FelwoodGather_MainDraw()
 end
 
 -- trigger timer function
-function FelwoodGather_CheckSongflowerBuff() 
-	for i=0,23 do
-		local name,_,_,_,_,expirationTime = UnitAura('player', i, HELPFUL);
-		if (name) then
-			GameTooltip:SetUnitBuff('player', i);
-			if (name == FWG_SONGFLOWER_BUFFNAME) then
-				FelwoodGather_DebugPrint("songflower buff found");
-				if(3590 < expirationTime - GetTime()) then
-					return true;
-				else 
-					--found songflower but too short remains. ignore it.
-					return false;
-				end
-			else
-				FelwoodGather_DebugPrint("unmatch: " .. name);
-			end
-			-- continue until songflower found.
+function FelwoodGather_GetSongflowerAura()
+	local aura = C_UnitAuras.GetPlayerAuraBySpellID(FELWOODGATHER_SONGFLOWER_SPELL_ID);
+	if (issecretvalue and issecretvalue(aura)) then
+		return nil;
+	end
+	if (aura) then
+		return aura;
+	end
+	-- Fallback for clients where the spell ID differs: match the localized buff name.
+	for i = 1, 40 do
+		local candidate = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL");
+		if (issecretvalue and issecretvalue(candidate)) then
+			return nil;
+		end
+		if (not candidate) then
+			break;
+		end
+		local name = candidate.name;
+		if (issecretvalue and issecretvalue(name)) then
+			return nil;
+		end
+		if (name and name == FWG_SONGFLOWER_BUFFNAME) then
+			return candidate;
 		end
 	end
+	return nil;
+end
+
+function FelwoodGather_CheckSongflowerBuff()
+	local aura = FelwoodGather_GetSongflowerAura();
+	if (not aura) then
+		return false;
+	end
+	if (issecretvalue and issecretvalue(aura)) then
+		return false;
+	end
+	if (canaccessvalue and not canaccessvalue(aura)) then
+		return false;
+	end
+	local expirationTime = aura.expirationTime;
+	if (issecretvalue and issecretvalue(expirationTime)) then
+		return false;
+	end
+	if (expirationTime == nil) then
+		-- No expiration time: the buff is permanent.
+		return true;
+	end
+	FelwoodGather_DebugPrint("songflower buff found");
+	if (3590 < expirationTime - GetTime()) then
+		return true;
+	end
+	-- found songflower but too short remains. ignore it.
 	return false;
 end
 function FelwoodGather_CheckBuffAndStart()
@@ -755,11 +953,11 @@ function FelwoodGather_CheckBuffAndStart()
 	end
 
 	if (FelwoodGather_CheckSongflowerBuff()) then
-		x, y = FelwoodGather_GetPlayerMapPosition();
-		x= x*100;
-		y= y*100;
-		curTime = GetTime();
-		for n, Objs in pairs(FelwoodGather_WorldObjs) do 
+		local x, y = FelwoodGather_GetPlayerMapPosition();
+		x = x * 100;
+		y = y * 100;
+		local curTime = GetTime();
+		for n, Objs in pairs(FelwoodGather_WorldObjs) do
 			if( (Objs.x - x)*(Objs.x - x)+(Objs.y - y)*(Objs.y - y) < 2) then
 				if ( Objs.timer < curTime - 10) then
 					-- avoid dup
@@ -777,14 +975,14 @@ function FelwoodGather_CheckBuffAndStart()
 				if( FelwoodGather_Config.useMsg ) then
 					local channel = FelwoodGather_GetNotificationChannel();
 					if( channel ~= nil ) then
-						eta = FELWOODGATHER_TIMER;
-						d, h, m, s = ChatFrame_TimeBreakDown(eta);
-						message = string.format(FELWOODGATHER_SHARE_TIMER_FORMAT, FWG_BROADCAST_HEADER, n, m, s, Objs.item, Objs.location, Objs.x, Objs.y);
-						C_ChatInfo.SendAddonMessage("FWG", message, channel);
+						local eta = FELWOODGATHER_TIMER;
+						local d, h, m, s = ChatFrame_TimeBreakDown(eta);
+						local message = string.format(FELWOODGATHER_SHARE_TIMER_FORMAT, FWG_BROADCAST_HEADER, n, m, s, Objs.item, Objs.location, Objs.x, Objs.y);
+						FelwoodGather_SendAddonMessage(message, channel);
 					end
 				end
-				
-			else 
+
+			else
 				if ((Objs.timer + FELWOODGATHER_TIMER > curTime ) and
 				((FelwoodGather_Latest.timer == 0) or (FelwoodGather_Latest.timer > Objs.timer))) then
 					FelwoodGather_Latest.index = n;
@@ -792,26 +990,32 @@ function FelwoodGather_CheckBuffAndStart()
 				end
 			end
 		end
-	else 
+	else
 		FelwoodGather_DebugPrint("FelwoodGather_CheckBuffAndStart checked but ignored this loot.");
 	end
 end
 
 
-function FelwoodGather_CheckAndStart(arg1) 
+function FelwoodGather_CheckAndStart(text)
 	if(not FELWOODGATHER_ACTIVE) then
 		return;
 	end
---	local iStart, iEnd, sItem = string.find(arg1, FWG_LOOTMSG_MATCH_PATTERN);
+	if (issecretvalue and issecretvalue(text)) then
+		return;
+	end
+	if (not text) then
+		return;
+	end
+--	local iStart, iEnd, sItem = string.find(text, FWG_LOOTMSG_MATCH_PATTERN);
 --	if(( sItem ~= nil ) and ((sItem == "[Night Dragon's Breath]") or (sItem =="[Whipper Root Tuber]"))) then
-	if(( string.find(arg1, FWG_NIGHT_DRAGON_BREATH)) 
-		or (string.find(arg1, FWG_WINDBLOSSOM_BERRIES))
-		or (string.find(arg1, FWG_WHIPPER_ROOT_TUBER))) then
-		x, y = FelwoodGather_GetPlayerMapPosition();
-		x= x*100;
-		y= y*100;
-		curTime = GetTime();
-		for n, Objs in pairs(FelwoodGather_WorldObjs) do 
+	if(( strfind(text, FWG_NIGHT_DRAGON_BREATH, 1, true))
+		or (strfind(text, FWG_WINDBLOSSOM_BERRIES, 1, true))
+		or (strfind(text, FWG_WHIPPER_ROOT_TUBER, 1, true))) then
+		local x, y = FelwoodGather_GetPlayerMapPosition();
+		x = x * 100;
+		y = y * 100;
+		local curTime = GetTime();
+		for n, Objs in pairs(FelwoodGather_WorldObjs) do
 			if( (Objs.x - x)*(Objs.x - x)+(Objs.y - y)*(Objs.y - y) < 2) then
 				Objs.timer = curTime;
 				Objs.status = 0;
@@ -825,13 +1029,13 @@ function FelwoodGather_CheckAndStart(arg1)
 				if( FelwoodGather_Config.useMsg ) then
 					local channel = FelwoodGather_GetNotificationChannel();
 					if( channel ~= nil ) then
-						eta = FELWOODGATHER_TIMER;
-						d, h, m, s = ChatFrame_TimeBreakDown(eta);
-						message = string.format(FELWOODGATHER_SHARE_TIMER_FORMAT, FWG_BROADCAST_HEADER, n, m, s, Objs.item, Objs.location, Objs.x, Objs.y);
-						C_ChatInfo.SendAddonMessage("FWG", message, channel);
+						local eta = FELWOODGATHER_TIMER;
+						local d, h, m, s = ChatFrame_TimeBreakDown(eta);
+						local message = string.format(FELWOODGATHER_SHARE_TIMER_FORMAT, FWG_BROADCAST_HEADER, n, m, s, Objs.item, Objs.location, Objs.x, Objs.y);
+						FelwoodGather_SendAddonMessage(message, channel);
 					end
 				end
-			else 
+			else
 				if ((Objs.timer + FELWOODGATHER_TIMER > curTime ) and
 				((FelwoodGather_Latest.timer == 0) or (FelwoodGather_Latest.timer > Objs.timer))) then
 					FelwoodGather_Latest.index = n;
@@ -839,16 +1043,18 @@ function FelwoodGather_CheckAndStart(arg1)
 				end
 			end
 		end
-	else 
+	else
 		FelwoodGather_DebugPrint("FelwoodGather_CheckAndStart checked but ignored this loot.");
 	end
 end
 
 -- hide window
 function FelwoodGather_HideAll()
-	for n, Objs in pairs(FelwoodGather_WorldObjs) do 
+	for n, Objs in pairs(FelwoodGather_WorldObjs) do
 		local mainNote = getglobal("FelwoodMain"..n);
-		mainNote:Hide();
+		if (mainNote) then
+			mainNote:Hide();
+		end
 	end
 end
 
@@ -856,6 +1062,7 @@ end
 function FelwoodGather_OnUpdate()
 	FelwoodGather_DebugPrint("FelwoodGather_OnUpdate called");
 	local curTime = GetTime();
+	local eta;
 
 	if (curTime > FelwoodGather_Latest.timer + FELWOODGATHER_TIMER ) then
 		FelwoodGather_Latest.index = 0;
@@ -890,13 +1097,18 @@ function FelwoodGather_CheckAndOverlayAlphaMap()
 		return;
 	end
 	if (AlphaMapDetailFrame:IsVisible()) then
-		local curZone = GetRealZoneText();
-		if( (curZone ~= nil) and curZone == FWG_FELWOOD_MAPNAME) then
-			FelwoodMapOverlayFrame:SetParent("AlphaMapDetailFrame");
-			FelwoodMapOverlayFrame:SetParent("AlphaMapDetailFrame");
-			FWGMapTooltip:SetParent("AlphaMapFrame");
-			FWGMapTooltip:SetFrameLevel(AlphaMapDetailFrame:GetFrameLevel()+1)
-			FelwoodMapOverlayFrame:SetPoint("TOPLEFT", "AlphaMapDetailFrame","TOPLEFT", 0, 0);
+		if (FelwoodGather_IsActivate()) then
+			FelwoodMapOverlayFrame:SetParent(AlphaMapDetailFrame);
+			FWGMapTooltip:SetParent(AlphaMapFrame or AlphaMapDetailFrame);
+			FWGMapTooltip:SetFrameLevel(AlphaMapDetailFrame:GetFrameLevel()+1);
+			FelwoodMapOverlayFrame:ClearAllPoints();
+			FelwoodMapOverlayFrame:SetPoint("TOPLEFT", AlphaMapDetailFrame, "TOPLEFT", 0, 0);
+			FelwoodGather_WorldMapDetailFrameWidth = AlphaMapDetailFrame:GetWidth();
+			FelwoodGather_WorldMapDetailFrameHeight = AlphaMapDetailFrame:GetHeight();
+			FelwoodMapOverlayFrame:SetWidth(FelwoodGather_WorldMapDetailFrameWidth);
+			FelwoodMapOverlayFrame:SetHeight(FelwoodGather_WorldMapDetailFrameHeight);
+			FelwoodMapOverlayFrame1:SetWidth(FelwoodGather_WorldMapDetailFrameWidth);
+			FelwoodMapOverlayFrame1:SetHeight(FelwoodGather_WorldMapDetailFrameHeight);
 			FelwoodMapOverlayFrame:Show();
 		else
 			FelwoodMapOverlayFrame:Hide();
@@ -905,46 +1117,50 @@ function FelwoodGather_CheckAndOverlayAlphaMap()
 end
 
 -- notifier
-function FelwoodGather_NotifyEstimate(Objs, eta, useChannel) 
+function FelwoodGather_NotifyEstimate(Objs, eta, useChannel)
 	if (not FelwoodGather_Config.notify ) then
 		return;
 	end
 	local d, h, m, s = ChatFrame_TimeBreakDown(math.abs(eta));
 	local message;
-	if (eta >= 0) then 
+	if (eta >= 0) then
 		message = format(FWG_NOTIFY_MESSAGE, Objs.item, m, s, Objs.location, Objs.x, Objs.y);
-	else 
-		message = format(FWG_NOTIFY_SPAWNED_MESSAGE, Objs.item, m, s, Objs.location, Objs.x, Objs.y);	
-	end 
+	else
+		message = format(FWG_NOTIFY_SPAWNED_MESSAGE, Objs.item, m, s, Objs.location, Objs.x, Objs.y);
+	end
 	if (useChannel) then
 		local channel = FelwoodGather_GetNotificationChannel();
-		if (channel) then
-		SendChatMessage(message, channel);
-		end 
-	else 
+		if (channel and FelwoodGather_CanSendChatMessage()) then
+			SendChatMessage(message, channel);
+		end
+	else
 		FelwoodGather_Print(message);
 	end
-	PlaySound(FELWOODGATHER_NOTIFY);
+	if (FELWOODGATHER_NOTIFY and FELWOODGATHER_NOTIFY ~= 0) then
+		PlaySound(FELWOODGATHER_NOTIFY);
+	end
 end
 
--- broadcast timers 
+-- broadcast timers
 -- test needed. I dont know whether the GetTime() values are same for everyone.
 -- if not, this should send delta value.
-function FelwoodGather_ShareTimer() 
+function FelwoodGather_ShareTimer()
 	local channel = FelwoodGather_GetNotificationChannel();
-	if (not channel) then 
+	if (not channel) then
 		return;
-	end 
+	end
+	if (not FelwoodGather_CanSendAddonMessage()) then
+		return;
+	end
 	local curTime = GetTime();
-	local message;
 	local count = 0;
-	for n, Objs in pairs(FelwoodGather_WorldObjs) do 
+	for n, Objs in pairs(FelwoodGather_WorldObjs) do
 		if ((Objs.timer ~= 0) and (Objs.timer + FELWOODGATHER_TIMER > curTime)) then
-			eta = Objs.timer + FELWOODGATHER_TIMER - curTime;
-			d, h, m, s = ChatFrame_TimeBreakDown(eta);
-			
-			message = string.format(FELWOODGATHER_SHARE_TIMER_FORMAT, FWG_BROADCAST_HEADER, n, m, s, Objs.item, Objs.location, Objs.x, Objs.y);
-			C_ChatInfo.SendAddonMessage('FWG', message, channel);
+			local eta = Objs.timer + FELWOODGATHER_TIMER - curTime;
+			local d, h, m, s = ChatFrame_TimeBreakDown(eta);
+
+			local message = string.format(FELWOODGATHER_SHARE_TIMER_FORMAT, FWG_BROADCAST_HEADER, n, m, s, Objs.item, Objs.location, Objs.x, Objs.y);
+			FelwoodGather_SendAddonMessage(message, channel);
 			count = count + 1;
 		end
 	end
@@ -959,8 +1175,8 @@ function FelwoodGather_SetTimer(n, time)
 
 		FelwoodGather_Latest.index = 0;
 		FelwoodGather_Latest.timer = 0;
-		curTime = GetTime();
-		for n, Objs in pairs(FelwoodGather_WorldObjs) do 
+		local curTime = GetTime();
+		for n, Objs in pairs(FelwoodGather_WorldObjs) do
 			if ((Objs.timer + FELWOODGATHER_TIMER > curTime ) and
 			((FelwoodGather_Latest.timer == 0) or (FelwoodGather_Latest.timer > Objs.timer))) then
 				FelwoodGather_Latest.index = n;
@@ -989,64 +1205,75 @@ function FelwoodGather_DebugPrint(message)
 end	
 -- ************** menu handler **********************
 -- click handler
-function FelwoodGather_OnClick(button, id, parent) 
+function FelwoodGather_OnClick(button, id, parent)
+	FelwoodGather_MenuObjectID = id;
 	ToggleDropDownMenu(1, id, FelwoodMainMenu, parent, 0, 0);
 end
 
+function FelwoodGather_GetMenuObjectID(value)
+	if (type(value) == "number") then
+		return value;
+	end
+	return FelwoodGather_MenuObjectID;
+end
+
 -- Menu initializer
-function FelwoodMainMenu_Initialize() 
+function FelwoodMainMenu_Initialize(self, level, value)
+	if (type(value) == "number") then
+		FelwoodGather_MenuObjectID = value;
+	end
+	local objectID = FelwoodGather_GetMenuObjectID(value);
 	local info = {};
 
-	if (UIDROPDOWNMENU_MENU_LEVEL == 2) then
+	info.isTitle = true;
+	info.text = FELWOODGATHER_FELWOODGATHER.." "..FELWOODGATHER_VERSION;
+	UIDropDownMenu_AddButton(info);
+
+	info = {};
+	info.func = FelwoodGather_Menu_Announce;
+	info.arg1 = objectID;
+	info.text = FELWOODGATHER_ANNOUNCE;
+	UIDropDownMenu_AddButton(info);
+
+	info = {};
+	info.func = FelwoodGather_Menu_StartTimer;
+	info.arg1 = objectID;
+	info.text = FELWOODGATHER_STARTTIMER;
+	UIDropDownMenu_AddButton(info);
+
+	info = {};
+	info.func = FelwoodGather_Menu_ClearTimer;
+	info.arg1 = objectID;
+	info.text = FELWOODGATHER_CLEARTIMER;
+	UIDropDownMenu_AddButton(info);
+
+	info = {};
+	info.func = FelwoodGather_Menu_Mark;
+	info.arg1 = objectID;
+	info.text = FELWOODGATHER_MARK_AS_DEPOP;
+	if ( FelwoodGather_WorldObjs[objectID] ~= nil) then
+		info.checked = not FelwoodGather_WorldObjs[objectID].isThere;
 	else
-		info.isTitle = true;
-		info.text = FELWOODGATHER_FELWOODGATHER.." "..FELWOODGATHER_VERSION;
-		UIDropDownMenu_AddButton(info);
-
-		info = {};
-		info.func = FelwoodGather_Menu_Announce;
-
-		info.text = FELWOODGATHER_ANNOUNCE;
-		UIDropDownMenu_AddButton(info);
-
-		info = {};
-		info.func = FelwoodGather_Menu_StartTimer;
-		info.text = FELWOODGATHER_STARTTIMER;
-		UIDropDownMenu_AddButton(info);
-
-		info = {};
-		info.func = FelwoodGather_Menu_ClearTimer;
-		info.text = FELWOODGATHER_CLEARTIMER;
-		UIDropDownMenu_AddButton(info);
-
-		info = {};
-		info.func = FelwoodGather_Menu_Mark;
-		info.text = FELWOODGATHER_MARK_AS_DEPOP;
-		if ( FelwoodGather_WorldObjs[UIDROPDOWNMENU_MENU_VALUE] ~= nil) then
-			info.checked = not FelwoodGather_WorldObjs[UIDROPDOWNMENU_MENU_VALUE].isThere;
-		else
-			info.checked = false;
-		end
-		UIDropDownMenu_AddButton(info);
-
-		info = {};
-		info.func = FelwoodGather_ShareTimer;
-		info.text = FELWOODGATHER_SHARETIMER;
-		UIDropDownMenu_AddButton(info);
+		info.checked = false;
 	end
+	UIDropDownMenu_AddButton(info);
+
+	info = {};
+	info.func = FelwoodGather_ShareTimer;
+	info.text = FELWOODGATHER_SHARETIMER;
+	UIDropDownMenu_AddButton(info);
 end
 
-function FelwoodGather_Menu_StartTimer()
-	FelwoodGather_SetTimer(UIDROPDOWNMENU_MENU_VALUE, GetTime());
+function FelwoodGather_Menu_StartTimer(self, arg1)
+	FelwoodGather_SetTimer(FelwoodGather_GetMenuObjectID(arg1), GetTime());
 end
 
-function FelwoodGather_Menu_ClearTimer() 
---	FelwoodGather_Print(UIDROPDOWNMENU_MENU_VALUE);
-	FelwoodGather_SetTimer(UIDROPDOWNMENU_MENU_VALUE, 0);
+function FelwoodGather_Menu_ClearTimer(self, arg1)
+	FelwoodGather_SetTimer(FelwoodGather_GetMenuObjectID(arg1), 0);
 end
 
-function FelwoodGather_Menu_Mark()
-	Objs = FelwoodGather_WorldObjs[UIDROPDOWNMENU_MENU_VALUE];
+function FelwoodGather_Menu_Mark(self, arg1)
+	local Objs = FelwoodGather_WorldObjs[FelwoodGather_GetMenuObjectID(arg1)];
 	if (Objs ~= nil) then
 		if (Objs.isThere) then
 			Objs.isThere = false;
@@ -1058,12 +1285,12 @@ function FelwoodGather_Menu_Mark()
 	end
 end
 
-function FelwoodGather_Menu_Announce()
-	Objs = FelwoodGather_WorldObjs[UIDROPDOWNMENU_MENU_VALUE];
+function FelwoodGather_Menu_Announce(self, arg1)
+	local Objs = FelwoodGather_WorldObjs[FelwoodGather_GetMenuObjectID(arg1)];
 	if ( (Objs ~= nil) and (Objs.timer ~= 0) ) then
 		local eta = (Objs.timer + FELWOODGATHER_TIMER) - GetTime();
 		FelwoodGather_NotifyEstimate(Objs, eta, true);
-	else 
+	else
 		FelwoodGather_Print(FWG_NOT_HAVE_TIMER);
 	end
 end
@@ -1077,7 +1304,9 @@ function FelwoodGather_ToggleConfigWindow()
 end
 
 function FelwoodGather_Options_OnLoad()
-	UIPanelWindows['FelwoodGather_OptionsFrame'] = {area = 'center', pushable = 0};
+	if (UIPanelWindows) then
+		UIPanelWindows['FelwoodGather_OptionsFrame'] = {area = 'center', pushable = 0};
+	end
 end
 
 function FelwoodGather_Options_Init()
@@ -1119,6 +1348,9 @@ function FelwoodGather_PickupCountDown(byUI)
 		FelwoodGather_PickupCount.elapse = 0;
 		FelwoodGather_PickupCount.inProgress = true;
 	end
+	if (not FelwoodGather_CanSendChatMessage()) then
+		return;
+	end
 	-- counter in progress.
 	if(FelwoodGather_PickupCount.count == FelwoodGather_Config.countdown) then
 		SendChatMessage(': ' .. FELWOODGATHER_OPENNOW, "EMOTE");
@@ -1133,8 +1365,8 @@ end
 
 
 -- minimap support
-function FelwoodGather_CalcMinimapCoords(x, y)
-	if not FelwoodGather_IsActivate() then
+function FelwoodGather_CalcMinimapCoords(x, y, skipActiveCheck)
+	if (not skipActiveCheck) and (not FelwoodGather_IsActivate()) then
 		return 0, 0;
 	end
 	local absX = x * FelwoodGather_MinimapCoord.scale + FelwoodGather_MinimapCoord.offset_x;
@@ -1145,104 +1377,122 @@ end
 
 
 function FelwoodGather_MinimapDraw()
-	if ( not FelwoodGather_Config.minimap ) then 
+	if ( not FelwoodGather_Config.minimap ) then
 		return;
 	end
-	local curZone = GetRealZoneText();
-	if( (curZone ~= nil) and curZone ~= FWG_FELWOOD_MAPNAME) then
+	if (not FelwoodGather_IsActivate()) then
+		FelwoodGather_HideMinimapPOI();
 		return;
 	end
 	local x, y = FelwoodGather_GetPlayerMapPosition();
-	x, y = FelwoodGather_CalcMinimapCoords(x, y);
+	x, y = FelwoodGather_CalcMinimapCoords(x, y, true);
 	FelwoodGather_DebugModePrint("playerMinimapPos:" .. x ..", ".. y, 3);
 	local zoomLevel = Minimap:GetZoom();
-	local inMap = false;
-	for n, Objs in pairs(FelwoodGather_WorldObjs) do 
-		local tx, ty = FelwoodGather_CalcMinimapCoords(Objs.x/100, Objs.y/100);
+	if (zoomLevel == nil) then
+		zoomLevel = 0;
+	end
+	local maxZoomLevel = #FelwoodGather_MinimapScales - 1;
+	if (zoomLevel < 0) then
+		zoomLevel = 0;
+	elseif (zoomLevel > maxZoomLevel) then
+		zoomLevel = maxZoomLevel;
+	end
+	local scaleEntry = FelwoodGather_MinimapScales[zoomLevel];
+	if (scaleEntry == nil) then
+		return;
+	end
+	local minimapWidth = Minimap:GetWidth();
+	local minimapHeight = Minimap:GetHeight();
+	if ((not minimapWidth) or minimapWidth <= 0) then
+		minimapWidth = 140;
+	end
+	if ((not minimapHeight) or minimapHeight <= 0) then
+		minimapHeight = 140;
+	end
+	local uiScale = math.min(minimapWidth, minimapHeight) / 140;
+	local innerRadius = 57 * uiScale;
+	local outerRadius = 100 * uiScale;
+	local arrowRadius = 63 * uiScale;
+	for n, Objs in pairs(FelwoodGather_WorldObjs) do
+		local tx, ty = FelwoodGather_CalcMinimapCoords(Objs.x/100, Objs.y/100, true);
 		FelwoodGather_DebugModePrint("objMinimapPos:".. n .. ":" .. tx ..", ".. ty, 3);
-		
-		local mx = (tx - x)*FelwoodGather_MinimapScales[zoomLevel].xscale;
-		local my = (ty - y)*FelwoodGather_MinimapScales[zoomLevel].yscale;
+
+		local mx = (tx - x) * scaleEntry.xscale * uiScale;
+		local my = (ty - y) * scaleEntry.yscale * uiScale;
 		local dist = math.sqrt(mx*mx + my*my);
-		if dist < 57 then
-			local poi = getglobal("FWGMinimapPOI"..n);
-			if ( poi == nil ) then
-				FelwoodGather_Print("FWGMinimapPOI"..n .. " does not found");
-			end
-			local poiTexture = getglobal("FWGMinimapPOI".. n .. "Texture");
+		local poi = getglobal("FWGMinimapPOI"..n);
+		local poiTexture = getglobal("FWGMinimapPOI".. n .. "Texture");
+		if ( poi == nil ) then
+			FelwoodGather_Print("FWGMinimapPOI"..n .. " does not found");
+		elseif dist < innerRadius then
 			if ( Objs.isThere == false ) then
 				poiTexture:SetVertexColor(0.5, 0.5, 0.5, 1);
-			else 
+			else
 				poiTexture:SetVertexColor(1,1,1,1);
 			end
-			
+
 			FelwoodGather_DebugModePrint("MinimapPos:".. n .. ":" .. mx ..", ".. my, 3);
-			poi:SetPoint("CENTER", "MinimapCluster", "TOPLEFT", 
-				107 + mx, 
-				-92 - my);
+			poi:SetPoint("CENTER", Minimap, "CENTER", mx, -my);
 			poiTexture:SetTexture(Objs.texture);
 			poi:SetAlpha(FelwoodGather_Config.alpha);
 			poi:SetWidth(FelwoodGather_Config.scale);
 			poi:SetHeight(FelwoodGather_Config.scale);
 			poi:Show();
-		elseif (dist < 100) then
-			mx, my = FelwoodGather_CalcAngle(mx, my);
-			local poi = getglobal("FWGMinimapPOI"..n);
-			if ( poi == nil ) then
-				FelwoodGather_Print("FWGMinimapPOI"..n .. " does not found");
-			end
-			local poiTexture = getglobal("FWGMinimapPOI".. n .. "Texture");
-			poi:SetPoint("CENTER", "MinimapCluster", "TOPLEFT", 
-				107 + mx, 
-				-92 - my);
+		elseif (dist < outerRadius) then
+			mx, my = FelwoodGather_CalcAngle(mx, my, arrowRadius);
+			poi:SetPoint("CENTER", Minimap, "CENTER", mx, -my);
 			poiTexture:SetTexture(Objs.texture);
 			poi:SetAlpha(FelwoodGather_Config.alpha * ((100-67) / 100));
 			poi:SetWidth(FelwoodGather_Config.scale);
 			poi:SetHeight(FelwoodGather_Config.scale);
 			poi:Show();
 		else
-			local poi = getglobal("FWGMinimapPOI"..n);
 			poi:Hide();
 		end
 	end
 
 	local Objs = FelwoodGather_GetLatestObject();
 	if ( (Objs ~= nil) and (Objs.timer ~= 0) ) then
-		local tx, ty = FelwoodGather_CalcMinimapCoords(Objs.x/100, Objs.y/100);
-		local mx = (tx - x)*FelwoodGather_MinimapScales[zoomLevel].xscale;
-		local my = (ty - y)*FelwoodGather_MinimapScales[zoomLevel].yscale;
+		local tx, ty = FelwoodGather_CalcMinimapCoords(Objs.x/100, Objs.y/100, true);
+		local mx = (tx - x) * scaleEntry.xscale * uiScale;
+		local my = (ty - y) * scaleEntry.yscale * uiScale;
 		local dist = math.sqrt(mx*mx + my*my);
-		if ( dist >= 57 ) then
-			mx, my = FelwoodGather_CalcAngle(mx, my);
+		if ( dist >= innerRadius ) then
+			mx, my = FelwoodGather_CalcAngle(mx, my, arrowRadius);
 			local poi = getglobal("FWGMinimapPOI"..FelwoodGather_Latest.index);
 			local poiTexture = getglobal("FWGMinimapPOI".. FelwoodGather_Latest.index .. "Texture");
-			poi:SetPoint("CENTER", "MinimapCluster", "TOPLEFT", 
-				107 + mx, 
-				-92 - my);
-			poiTexture:SetTexture(Objs.texture);
-			poi:SetAlpha(FelwoodGather_Config.alpha);
-			poiTexture:SetVertexColor(1.0, 1.0, 0.0, 1);
-			poi:SetWidth(FelwoodGather_Config.scale);
-			poi:SetHeight(FelwoodGather_Config.scale);
-			poi:Show();
+			if (poi) then
+				poi:SetPoint("CENTER", Minimap, "CENTER", mx, -my);
+				poiTexture:SetTexture(Objs.texture);
+				poi:SetAlpha(FelwoodGather_Config.alpha);
+				poiTexture:SetVertexColor(1.0, 1.0, 0.0, 1);
+				poi:SetWidth(FelwoodGather_Config.scale);
+				poi:SetHeight(FelwoodGather_Config.scale);
+				poi:Show();
+			end
 		end
 	end
 end
-function FelwoodGather_CalcAngle(x, y)
+function FelwoodGather_CalcAngle(x, y, radius)
 	local flipAxis = 1;
 	if (x == 0) then x = 0.0000000001;
 	elseif (x < 0) then flipAxis = -1;
 	end
+	if (radius == nil) then
+		radius = 63;
+	end
 	local angle = math.atan(y / x);
-	local mx = math.cos(angle) * 63 * flipAxis;
-	local my = math.sin(angle) * 63 * flipAxis;
+	local mx = math.cos(angle) * radius * flipAxis;
+	local my = math.sin(angle) * radius * flipAxis;
 	return mx, my;
 end
 
 function FelwoodGather_HideMinimapPOI()
 		for i=1, 30 do
 			local poi = getglobal("FWGMinimapPOI"..i);
-			poi:Hide();
+			if (poi) then
+				poi:Hide();
+			end
 		end
 end
 
@@ -1259,14 +1509,18 @@ end
 
 function FelwoodGather_SetMinimapTooltipText(id)
 	FelwoodGather_DebugPrint("FelwoodGather_SetMinimapTooltipText id:" .. id);
-	local Objs = FelwoodGather_WorldObjs[id]
+	local Objs = FelwoodGather_WorldObjs[id];
+	if (Objs == nil) then
+		return;
+	end
 	local curTime = GetTime();
 	local etatext = FWG_NO_TIMER;
 	if (Objs.timer ~= 0) then
-		eta = (Objs.timer + FELWOODGATHER_TIMER) - curTime;
+		local eta = (Objs.timer + FELWOODGATHER_TIMER) - curTime;
+		local est;
 		if(eta < 0 ) then
 			est = "-";
-		else 
+		else
 			est = "";
 		end
 		local d, h, m, s = ChatFrame_TimeBreakDown(math.abs(eta));

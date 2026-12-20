@@ -19,17 +19,12 @@
 		</Scripts>
 	</Frame>
 
-	<Frame name="FelwoodMapOverlayFrame" parent="WorldMapFrame" hidden="true" enablemouse="false" movable="true">
-		<Anchors>
-			<Anchor point="TOPLEFT" relativePoint="TOPLEFT">
-				<AbsDimension x="0" y="0"/>
-			</Anchor>
-		</Anchors>
+	<Frame name="FelwoodMapOverlayFrame" hidden="true" enablemouse="false" movable="true">
 		<Scripts>
 			<OnLoad>
-				self:SetWidth(WorldMapFrame:GetWidth());
-				self:SetHeight(WorldMapFrame:GetHeight());
-				self:SetFrameLevel(self:GetParent():GetFrameLevel() + 1);
+				self:SetWidth(100);
+				self:SetHeight(100);
+				self:SetFrameLevel(self:GetFrameLevel() + 1);
 			</OnLoad>
 			<OnUpdate>
 				FelwoodGather_TimeCheck(self, elapsed);
@@ -53,7 +48,7 @@
 			</Frame>
 		</Frames>
 	</Frame>
-	<Button name="FelwoodMainTemplate" inherits="ActionButtonTemplate" hidden="true" virtual="true">
+	<Button name="FelwoodMainTemplate" hidden="true" virtual="true">
 		<Size>
 			<AbsDimension x="12" y="12"/>
 		</Size>
@@ -63,6 +58,7 @@
 		<Scripts>
 			<OnLoad>
 				self.toolTip="no time";
+				self:RegisterForClicks("LeftButtonUp", "RightButtonUp");
 			</OnLoad>
 			<OnEnter>
 				local x, y = self:GetCenter();
@@ -80,7 +76,7 @@
 			</OnLeave>
 			<OnClick>
 				local id = self:GetID();
-				FelwoodGather_OnClick(arg1, id, self:GetName());
+				FelwoodGather_OnClick(button, id, self);
 			</OnClick>
 		</Scripts>
 		<NormalTexture name="$parentTexture" file="Interface\Icons\INV_Misc_Food_45.blp"/> 
@@ -141,7 +137,7 @@
 	<Button name="FelwoodMain28" id="28" inherits="FelwoodMainTemplate" parent="FelwoodMapOverlayFrame1" toplevel="true"/>
 	<Button name="FelwoodMain29" id="29" inherits="FelwoodMainTemplate" parent="FelwoodMapOverlayFrame1" toplevel="true"/>
 	<Button name="FelwoodMain30" id="30" inherits="FelwoodMainTemplate" parent="FelwoodMapOverlayFrame1" toplevel="true"/>
-	<Frame name="FelwoodGather_OptionsFrame" toplevel="true" frameStrata="DIALOG" movable="true" enableMouse="true" hidden="true" parent="UIParent" enableKeyboard="true">
+	<Frame name="FelwoodGather_OptionsFrame" inherits="BackdropTemplate" toplevel="true" frameStrata="DIALOG" movable="true" enableMouse="true" hidden="true" parent="UIParent" enableKeyboard="true">
 		<Size>
 			<AbsDimension x="300" y="400"/>
 		</Size>
@@ -185,7 +181,7 @@
 			</Layer>
 		</Layers>
 		<Frames>
-			<CheckButton name="FelwoodGather_AcceptTimer" inherits="OptionsCheckButtonTemplate">
+			<CheckButton name="FelwoodGather_AcceptTimer" inherits="InterfaceOptionsCheckButtonTemplate">
 				<HitRectInsets>
 					<AbsInset left="0" right="0" top="0" bottom="0"/>
 				</HitRectInsets>
@@ -205,7 +201,7 @@
 					</OnClick>
 				</Scripts>
 			</CheckButton>
-			<CheckButton name="FelwoodGather_SendAddonMessage" inherits="OptionsCheckButtonTemplate">
+			<CheckButton name="FelwoodGather_SendAddonMessage" inherits="InterfaceOptionsCheckButtonTemplate">
 				<HitRectInsets>
 					<AbsInset left="0" right="0" top="0" bottom="0"/>
 				</HitRectInsets>
@@ -226,7 +222,7 @@
 				</Scripts>
 			</CheckButton>
 
-			<CheckButton name="FelwoodGather_ShowMinimapIcons" inherits="OptionsCheckButtonTemplate">
+			<CheckButton name="FelwoodGather_ShowMinimapIcons" inherits="InterfaceOptionsCheckButtonTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT" >
 						<Offset>
@@ -286,7 +282,7 @@
 			</Slider>
 
 			
-			<CheckButton name="FelwoodGather_Notify" inherits="OptionsCheckButtonTemplate">
+			<CheckButton name="FelwoodGather_Notify" inherits="InterfaceOptionsCheckButtonTemplate">
 				<Anchors>
 					<Anchor point="TOPLEFT">
 						<Offset>
@@ -436,7 +432,7 @@
 					</OnValueChanged>
 				</Scripts>
 			</Slider>
-			<Button name="FelwoodGather_OptionsFrameDone" inherits="OptionsButtonTemplate" text="Done">
+			<Button name="FelwoodGather_OptionsFrameDone" inherits="UIPanelButtonTemplate" text="Done">
 				<Anchors>
 					<Anchor point="BOTTOM">
 						<Offset>
@@ -463,22 +459,15 @@
 			</OnHide>
 		</Scripts>
 	</Frame>
-	<GameTooltip name="FWGMapTooltip" inherits="GameTooltipTemplate" parent="WorldMapFrame" hidden="true" toplevel="true" >
-		<Scripts>
-			<OnLoad>
-				self:SetBackdropBorderColor(TOOLTIP_DEFAULT_COLOR.r, TOOLTIP_DEFAULT_COLOR.g, TOOLTIP_DEFAULT_COLOR.b);
-				self:SetBackdropColor(TOOLTIP_DEFAULT_BACKGROUND_COLOR.r, TOOLTIP_DEFAULT_BACKGROUND_COLOR.g, TOOLTIP_DEFAULT_BACKGROUND_COLOR.b);
-			</OnLoad>
-		</Scripts>
-	</GameTooltip>
+	<GameTooltip name="FWGMapTooltip" inherits="GameTooltipTemplate" parent="UIParent" frameStrata="TOOLTIP" hidden="true" toplevel="true" />
 	<Button name="FWGMinimapPOITemplate" hidden="true" enablemouse="false" virtual="true">
 		<Size>
 			<AbsDimension x="12" y="12"/>
 		</Size>
 		<Anchors>
-			<Anchor point="CENTER" relativeTo="MinimapBackdrop" relativePoint="TOPLEFT">
+			<Anchor point="CENTER" relativeTo="Minimap" relativePoint="CENTER">
 				<Offset>
-					<AbsDimension x="-51" y="60"/>
+					<AbsDimension x="0" y="0"/>
 				</Offset>
 			</Anchor>
 		</Anchors>
@@ -502,7 +491,7 @@
 			</OnLeave>
 			<OnClick>
 				local id = self:GetID();
-				FelwoodGather_OnClick(arg1, id, self:GetName());
+				FelwoodGather_OnClick(button, id, self);
 			</OnClick>
 		</Scripts>
 		<NormalTexture name="$parentTexture" file="Interface\Icons\INV_Misc_Food_45.blp"/> 

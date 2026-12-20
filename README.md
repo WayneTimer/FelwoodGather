@@ -8,6 +8,22 @@ FelwoodGather helps you and your team mate with felwood fruit gathering, locatio
 # Showcase
 ![](https://legacy.curseforge.com/media/images/2/164/felwoodgather-world-map-view.jpg)![](https://legacy.curseforge.com/media/images/2/165/felwoodgather-minimap-support.jpg)
 
+# WoW Forever support
+
+This fork targets `World of Warcraft: Forever` (无限, interface `16001`, Mainline 12.x / camelot UI codebase, Lua 5.1).
+
+Changes for the new client:
+
+* Both `.toc` files now declare `## Interface: 16001`.
+* Events and frame hooks were updated for the current client: `WORLD_MAP_UPDATE` / `CLOSE_WORLD_MAP` were replaced with `WorldMapFrame` `OnShow` / `OnHide` hooks, the world map overlay is attached to `WorldMapFrame:GetCanvas()`, configuration initialisation moved from `VARIABLES_LOADED` to `PLAYER_LOGIN`, and the `FWG` addon message prefix is registered with `C_ChatInfo.RegisterAddonMessagePrefix`.
+* Removed legacy APIs that do not exist in the current client: `MouseIsOver` (now `:IsMouseOver()`), `UnitAura` (now `C_UnitAuras.GetPlayerAuraBySpellID` / `C_UnitAuras.GetAuraDataByIndex`), `LE_PARTY_CATEGORY_HOME`, `UNKNOWNOBJECT`, `TOOLTIP_DEFAULT_*` and the old `OptionsCheckButtonTemplate` / `OptionsButtonTemplate` templates.
+* Added secret-value (`issecretvalue` / `canaccessvalue`) guards for unit names, classes, unit comparisons, aura data and chat payloads (12.0+ restricted states such as combat and chat lockdown), and respect chat/addon-message lockdown before sending.
+* Minimap POIs are positioned relative to the `Minimap` frame instead of the old hard-coded `MinimapCluster` offsets, and the menu no longer relies on the removed `UIDROPDOWNMENU_MENU_VALUE` / `UIDROPDOWNMENU_MENU_LEVEL` globals.
+* `OptionsCheckButtonTemplate` -> `InterfaceOptionsCheckButtonTemplate`, `OptionsButtonTemplate` -> `UIPanelButtonTemplate`, options frames inherit `BackdropTemplate`, and `FelwoodMainTemplate` is a plain `Button` instead of `ActionButtonTemplate`.
+* Keybindings no longer depend on the removed `keystate` global.
+
+Note: `FuBar_FwgFu` still requires the legacy `Ace` / `FuBar` libraries (not part of this repository) and is not usable on WoW Forever unless those libraries are ported. The main `FelwoodGather` addon has no external dependencies.
+
 # Changelog
 * Changed announce format to show coords    
 

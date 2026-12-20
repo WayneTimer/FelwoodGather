@@ -1,4 +1,4 @@
-## Interface: 11000
+## Interface: 16001
 ## Title: FuBar - |cffffffffFwg|r|cff00ff00Fu|r
 ## Author: nor3
 ## Dependencies: Ace, FuBar, FelwoodGather

@@ -43,35 +43,46 @@ function FelwoodGatherMap_SetToolTipText(tooltip)
 	local newLineString = "";
 	local tooltipText = "";
 	-- Check object
-	for n, Objs in pairs(FelwoodGather_WorldObjs) do 
-		mapPOI = getglobal("FWG_FramePOI"..n);
-		if ( mapPOI:IsVisible() and MouseIsOver(mapPOI) ) then
+	for n, Objs in pairs(FelwoodGather_WorldObjs) do
+		local mapPOI = getglobal("FWG_FramePOI"..n);
+		if ( mapPOI and mapPOI:IsVisible() and mapPOI:IsMouseOver() ) then
 			tooltipText = tooltipText..newLineString..mapPOI.toolTip;
 			newLineString = "\n";
 		end
 	end
 
+	local function AppendUnitName(unit)
+		local unitName = UnitName(unit);
+		if (issecretvalue and issecretvalue(unitName)) then
+			return;
+		end
+		if (unitName) then
+			tooltipText = tooltipText..newLineString..unitName;
+			newLineString = "\n";
+		end
+	end
+
 	-- Check player
-	if ( MouseIsOver(FWG_Player) ) then
-		tooltipText = tooltipText..newLineString..UnitName(FWG_Player.unit);
-		newLineString = "\n";
+	if ( FWG_Player and FWG_Player:IsMouseOver() ) then
+		AppendUnitName(FWG_Player.unit);
 	end
 	-- Check party
 	if (FelwoodGather_GetNumRaidMembers() == 0 ) then
-		for i=1, MAX_PARTY_MEMBERS do
+		for i=1, FELWOODGATHER_MAX_PARTY_MEMBERS do
 			unitButton = getglobal("FWG_Party"..i);
-			if ( unitButton:IsVisible() and MouseIsOver(unitButton) ) then
-				tooltipText = tooltipText..newLineString..UnitName(unitButton.unit);
-				newLineString = "\n";
+			if ( unitButton and unitButton:IsVisible() and unitButton:IsMouseOver() ) then
+				AppendUnitName(unitButton.unit);
 			end
 		end
 	else
 		--Check Raid
-		for i=1, MAX_RAID_MEMBERS do
+		for i=1, FELWOODGATHER_MAX_RAID_MEMBERS do
 			unitButton = getglobal("FWG_Raid"..i);
-			if ( unitButton:IsVisible() and MouseIsOver(unitButton) and not UnitIsUnit("player", unitButton.unit) ) then
-				tooltipText = tooltipText..newLineString..UnitName(unitButton.unit);
-				newLineString = "\n";
+			if ( unitButton and unitButton:IsVisible() and unitButton:IsMouseOver() ) then
+				local isPlayer = UnitIsUnit("player", unitButton.unit);
+				if (not (issecretvalue and issecretvalue(isPlayer)) and not isPlayer) then
+					AppendUnitName(unitButton.unit);
+				end
 			end
 		end
 	end
@@ -79,7 +90,7 @@ function FelwoodGatherMap_SetToolTipText(tooltip)
 	tooltip:Show();
 end
 function FelwoodGatherMap_SetupToolTip(id)
-	tooltip = getglobal("FWG_Tooltip");
+	local tooltip = getglobal("FWG_Tooltip");
 	local mapPOI = getglobal("FWG_FramePOI"..id);
 	local x, y = mapPOI:GetCenter();
 	local parentX, parentY = mapPOI:GetParent():GetCenter();
@@ -92,7 +103,7 @@ function FelwoodGatherMap_SetupToolTip(id)
 end
 
 function FelwoodGatherMap_SetupPCToolTip(self)
-	tooltip = getglobal("FWG_Tooltip");
+	local tooltip = getglobal("FWG_Tooltip");
 	local x, y = self:GetCenter();
 	local parentX, parentY = self:GetParent():GetCenter();
 	if ( x > parentX ) then
@@ -106,9 +117,8 @@ end
 
 function FelwoodGatherMap_OnLoad(self)
 	self:RegisterEvent("ADDON_LOADED");
-	self:RegisterEvent("VARIABLES_LOADED");
+	self:RegisterEvent("PLAYER_LOGIN");
 	self:RegisterEvent("ZONE_CHANGED_NEW_AREA");
-	-- self:RegisterEvent("PARTY_MEMBERS_CHANGED");
 	self:RegisterEvent("PLAYER_ENTERING_WORLD");
 	FWG_MapTitle:SetText(FELWOODGATHERMAP_TITLE);
 end
@@ -142,10 +152,31 @@ function FelwoodGatherMap_OnUpdate(self, elapsed)
 end
 function FelwoodGatherMap_CheckParty()
 	FelwoodGatherMap_PartyInfo = {};
-	for i=1, MAX_PARTY_MEMBERS do
-		if (UnitName("party"..i) ~= nil ) then
-			FelwoodGatherMap_PartyInfo[UnitName("party"..i)] = UnitClass("party"..i);
+	for i=1, FELWOODGATHER_MAX_PARTY_MEMBERS do
+		local unit = "party"..i;
+		local unitName = UnitName(unit);
+		if (issecretvalue and issecretvalue(unitName)) then
+			-- skip secret unit names
+		elseif (unitName) then
+			local _, class = UnitClass(unit);
+			if (not (issecretvalue and issecretvalue(class))) then
+				FelwoodGatherMap_PartyInfo[unitName] = class;
+			end
 		end
+	end
+end
+
+function FelwoodGatherMap_SetUnitColor(unit, icon)
+	local _, class = UnitClass(unit);
+	if (issecretvalue and issecretvalue(class)) then
+		return;
+	end
+	local color = class and FelwoodGather_ClassColor[class];
+	if (color == nil) then
+		color = { r = 0.8, g = 0.8, b = 0.8 };
+	end
+	if (icon) then
+		icon:SetVertexColor(color.r, color.g, color.b);
 	end
 end
 
@@ -153,25 +184,27 @@ function FelwoodGatherMap_Draw()
 	local x, y = FelwoodGather_GetPlayerMapPosition();
 	x, y = FelwoodGatherMap_CalcMapCoords(x, y);
 	if (FelwoodGatherMap_OnMap(x,y) ) then
-		FWG_Player:SetPoint("CENTER", "FWG_WrapperFrame", "TOPLEFT", x, -y); 
+		FWG_Player:SetPoint("CENTER", "FWG_WrapperFrame", "TOPLEFT", x, -y);
 		FWG_Player:Show();
-	else 
+	else
 		FWG_Player:Hide();
 	end
 
 	if (FelwoodGather_GetNumRaidMembers() > 0) then
-		for i=1, MAX_RAID_MEMBERS do
+		for i=1, FELWOODGATHER_MAX_RAID_MEMBERS do
 			local unit = "raid"..i;
-			partyX, partyY = FelwoodGather_GetPlayerMapPosition(unit);
-			partyMemberFrame = getglobal("FWG_Raid"..i);
-			if ( (partyX ~= 0 or partyY ~= 0) and not UnitIsUnit(unit, "player") ) then
-				-- raid rosters that is not in same group			
+			local partyX, partyY = FelwoodGather_GetPlayerMapPosition(unit);
+			local partyMemberFrame = getglobal("FWG_Raid"..i);
+			local isPlayer = UnitIsUnit(unit, "player");
+			if (issecretvalue and issecretvalue(isPlayer)) then
+				isPlayer = false;
+			end
+			if ( (partyX ~= 0 or partyY ~= 0) and not isPlayer ) then
+				-- raid rosters that is not in same group
 				partyX, partyY = FelwoodGatherMap_CalcMapCoords(partyX, partyY);
- 				if (FelwoodGatherMap_OnMap(partyX, partyY)) then 
-	 				partyMemberFrame:SetPoint("CENTER", "FWG_WrapperFrame", "TOPLEFT", partyX, -partyY);
-					local _,class = UnitClass(unit);
-	 				color = FelwoodGather_ClassColor[class];
-	 				getglobal("FWG_Raid"..i.."Icon"):SetVertexColor(color.r, color.g, color.b);
+				if (FelwoodGatherMap_OnMap(partyX, partyY)) then
+					partyMemberFrame:SetPoint("CENTER", "FWG_WrapperFrame", "TOPLEFT", partyX, -partyY);
+					FelwoodGatherMap_SetUnitColor(unit, getglobal("FWG_Raid"..i.."Icon"));
 					partyMemberFrame:Show();
 				else
 					partyMemberFrame:Hide();
@@ -181,16 +214,16 @@ function FelwoodGatherMap_Draw()
 			end
 		end
 	else
-		for i=1, MAX_RAID_MEMBERS do
-			partyMemberFrame = getglobal("FWG_Raid"..i);
+		for i=1, FELWOODGATHER_MAX_RAID_MEMBERS do
+			local partyMemberFrame = getglobal("FWG_Raid"..i);
 			partyMemberFrame:Hide();
 		end
 	end
 	if (FelwoodGather_GetNumPartyMembers() > 0) then
-		for i=1, MAX_PARTY_MEMBERS do
+		for i=1, FELWOODGATHER_MAX_PARTY_MEMBERS do
 			local unit = 'party' .. i;
-			partyX, partyY = FelwoodGather_GetPlayerMapPosition(unit);
-			partyMemberFrame = getglobal("FWG_Party"..i);
+			local partyX, partyY = FelwoodGather_GetPlayerMapPosition(unit);
+			local partyMemberFrame = getglobal("FWG_Party"..i);
 			if ( partyX == 0 and partyY == 0 ) then
 				partyMemberFrame:Hide();
 			else
@@ -199,11 +232,9 @@ function FelwoodGatherMap_Draw()
 				if ( FelwoodGatherMap_OnMap(partyX, partyY)) then
 					FelwoodGather_DebugPrint(unit.." drawing");
 					partyMemberFrame:SetPoint("CENTER", "FWG_WrapperFrame", "TOPLEFT", partyX, -partyY);
-					local _,class = UnitClass(unit);
-	 				color = FelwoodGather_ClassColor[class];
-	 				getglobal("FWG_Party"..i.."Icon"):SetVertexColor(color.r, color.g, color.b);
+					FelwoodGatherMap_SetUnitColor(unit, getglobal("FWG_Party"..i.."Icon"));
 					partyMemberFrame:Show();
-				else 
+				else
 					partyMemberFrame:Hide();
 				end
 			end
@@ -213,23 +244,23 @@ function FelwoodGatherMap_Draw()
 	if (not position) then
 		FWG_Corpse:Hide();
 	else
-		corpseX, corpseY = position:GetXY();
+		local corpseX, corpseY = position:GetXY();
 		corpseX, corpseY = FelwoodGatherMap_CalcMapCoords(corpseX, corpseY);
 		if (FelwoodGatherMap_OnMap(corpseX, corpseY) ) then
 			FWG_Corpse:SetPoint("CENTER", "FWG_WrapperFrame", "TOPLEFT", corpseX, -corpseY);
 			FWG_Corpse:Show();
 		end
 	end
-	for n, Objs in pairs(FelwoodGather_WorldObjs) do 
+	for n, Objs in pairs(FelwoodGather_WorldObjs) do
 		-- set texture
 		local mapPOITexture = getglobal("FWG_FramePOI"..n.."Texture");
-		if (mapPOITexture == nil) then 
+		if (mapPOITexture == nil) then
 			FelwoodGather_Print("get texture failed" .. n);
-		else 
+		else
 			mapPOITexture:SetTexture(Objs.texture);
 			if ( Objs.isThere == false ) then
 				mapPOITexture:SetVertexColor(0.5, 0.5, 0.5, 1);
-			else 
+			else
 				mapPOITexture:SetVertexColor(1,1,1,1);
 			end
 			mapPOITexture:SetWidth(FelwoodGather_Config.scale);
@@ -238,31 +269,35 @@ function FelwoodGatherMap_Draw()
 		-- draw icon
 		local mapPOI = getglobal("FWG_FramePOI"..n);
 
-		mnX = (Objs.x / 100 - FWG_MapCoords.offset_x) / FWG_MapCoords.width * FelwoodGather_WrapperFrameWidth;
-		mnY = -(Objs.y / 100 - FWG_MapCoords.offset_y ) / FWG_MapCoords.height * FelwoodGather_WrapperFrameHeight;
+		local mnX = (Objs.x / 100 - FWG_MapCoords.offset_x) / FWG_MapCoords.width * FelwoodGather_WrapperFrameWidth;
+		local mnY = -(Objs.y / 100 - FWG_MapCoords.offset_y ) / FWG_MapCoords.height * FelwoodGather_WrapperFrameHeight;
 		mapPOI:SetPoint("CENTER", "FWG_WrapperFrame", "TOPLEFT", mnX, mnY);
 		mapPOI:SetWidth(FelwoodGather_Config.scale);
 		mapPOI:SetHeight(FelwoodGather_Config.scale);
 
 		-- calculate estimation time
+		local eta;
+		local etatext;
 		if (Objs.timer == 0) then
 			eta = nil;
 			etatext = FWG_NO_TIMER;
 		else
 			eta = (Objs.timer + FELWOODGATHER_TIMER) - GetTime();
+			local est;
 			if(eta < 0 ) then
 				est = "-";
-			else 
+			else
 				est = "";
 			end
-			d, h, m, s = ChatFrame_TimeBreakDown(math.abs(eta));
+			local d, h, m, s = ChatFrame_TimeBreakDown(math.abs(eta));
 			etatext = format("%s%02d:%02d", est, m, s);
 		end
 
-		seentext = "";
+		local seentext = "";
 		if (Objs.firstSeen ~= 0) then
-			spent = GetTime() - Objs.firstSeen;
-			d, h, m, s = ChatFrame_TimeBreakDown(spent);
+			local spent = GetTime() - Objs.firstSeen;
+			FelwoodGather_DebugPrint("firstSeen spent: "..spent);
+			local d, h, m, s = ChatFrame_TimeBreakDown(spent);
 			seentext = format(FWG_FIRSTSEEN_FORMAT, h,m,s);
 		else
 			seentext = FWG_NO_TIMER;
@@ -271,40 +306,40 @@ function FelwoodGatherMap_Draw()
 		mapPOI.toolTip = mapPOI.toolTip  .. format(FWG_TOOLTIP_TEXT_EXT, Objs.times);
 
 		local mapPOILabel = getglobal("FWG_FramePOI"..n.."Label");
-		if (mapPOILabel == nil) then 
+		if (mapPOILabel == nil) then
 			FelwoodGather_Print("failed to get FWG_FramePOI"..n.."Label");
-		else 
+		else
 			mapPOILabel:SetText(etatext);
 			if (FelwoodGather_Latest.index == n ) then
-				mapPOILabel:SetTextColor(FelwoodGather_LabelColorHighlight.r, 
-							FelwoodGather_LabelColorHighlight.g, 
+				mapPOILabel:SetTextColor(FelwoodGather_LabelColorHighlight.r,
+							FelwoodGather_LabelColorHighlight.g,
 							FelwoodGather_LabelColorHighlight.b);
 			else
 				if ( Objs.timer == 0 ) then
 					mapPOILabel:SetTextColor(
-						FelwoodGather_LabelColorPast.r, 
-						FelwoodGather_LabelColorPast.g, 
+						FelwoodGather_LabelColorPast.r,
+						FelwoodGather_LabelColorPast.g,
 						FelwoodGather_LabelColorPast.b);
 				else
 					if( eta < 0) then
 						mapPOILabel:SetTextColor(
-							FelwoodGather_LabelColorWarn2.r, 
-							FelwoodGather_LabelColorWarn2.g, 
+							FelwoodGather_LabelColorWarn2.r,
+							FelwoodGather_LabelColorWarn2.g,
 							FelwoodGather_LabelColorWarn2.b);
 					elseif (Objs.status == 2) then
 						mapPOILabel:SetTextColor(
-							FelwoodGather_LabelColorWarn2.r, 
-							FelwoodGather_LabelColorWarn2.g, 
+							FelwoodGather_LabelColorWarn2.r,
+							FelwoodGather_LabelColorWarn2.g,
 							FelwoodGather_LabelColorWarn2.b);
 					elseif (Objs.status == 1) then
 						mapPOILabel:SetTextColor(
-							FelwoodGather_LabelColorWarn1.r, 
-							FelwoodGather_LabelColorWarn1.g, 
+							FelwoodGather_LabelColorWarn1.r,
+							FelwoodGather_LabelColorWarn1.g,
 							FelwoodGather_LabelColorWarn1.b);
 					else
 						mapPOILabel:SetTextColor(
-							FelwoodGather_LabelColorNormal.r, 
-							FelwoodGather_LabelColorNormal.g, 
+							FelwoodGather_LabelColorNormal.r,
+							FelwoodGather_LabelColorNormal.g,
 							FelwoodGather_LabelColorNormal.b);
 					end
 				end
@@ -314,53 +349,50 @@ function FelwoodGatherMap_Draw()
 	end
 end
 
-function FelwoodGatherMap_PingMap(arg1)
+function FelwoodGatherMap_PingMap(button)
 	--TODO
 end
 
-function FelwoodGatherMap_OnEvent(self, event)
+function FelwoodGatherMap_InitConfig()
+	if( FelwoodGatherMap_Config.alpha == nil ) then
+		FelwoodGatherMap_Config.alpha = 0.5;
+	end
+	if( FelwoodGatherMap_Config.scale == nil ) then
+		FelwoodGatherMap_Config.scale = 1.0;
+	end
+	if( FelwoodGatherMap_Config.autoshow == nil ) then
+		FelwoodGatherMap_Config.autoshow = false;
+	end
+	if( FelwoodGatherMap_Config.posx == nil ) then
+		FelwoodGatherMap_Config.posx = 100;
+	end
+	if( FelwoodGatherMap_Config.posy == nil ) then
+		FelwoodGatherMap_Config.posy = 50;
+	end
+	if( FelwoodGatherMap_Config.lock == nil ) then
+		FelwoodGatherMap_Config.lock = false;
+	end
+end
+
+function FelwoodGatherMap_OnEvent(self, event, ...)
+	local arg1 = ...;
 	if ( event == "ADDON_LOADED") then
 		if( arg1 == FELWOODGATHER_FELWOODGATHER ) then
 			FelwoodGather_WrapperFrameWidth = FWG_WrapperFrame:GetWidth();
 			FelwoodGather_WrapperFrameHeight = FWG_WrapperFrame:GetHeight();
 		end
-	elseif (event == "VARIABLES_LOADED") then
-
-		local playerName = UnitName("player");
+	elseif (event == "PLAYER_LOGIN") then
 		UIDropDownMenu_Initialize(FWG_MapConextMenu, FelwoodGatherMap_ContextMenu_Initialize, "MENU");
-		-- TODO make charscter depends settings.
-		if ((playerName) and (playerName ~= UNKNOWNOBJECT)) then
-			if( FelwoodGatherMap_Config.alpha == nil ) then
-				FelwoodGatherMap_Config.alpha = 0.5;
-			end
-			if( FelwoodGatherMap_Config.scale == nil ) then
-				FelwoodGatherMap_Config.scale = 1.0;
-			end
-			if( FelwoodGatherMap_Config.autoshow == nil ) then
-				FelwoodGatherMap_Config.autoshow = false;
-			end
-			if( FelwoodGatherMap_Config.posx == nil ) then
-				FelwoodGatherMap_Config.posx = 100;
-			end
-			if( FelwoodGatherMap_Config.posy == nil ) then
-				FelwoodGatherMap_Config.posy = 50;
-			end
-			if( FelwoodGatherMap_Config.lock == nil ) then
-				FelwoodGatherMap_Config.lock = false;
-			end
-		end
+		FelwoodGatherMap_InitConfig();
 		FelwoodGatherMap_Options_Init();
 	elseif ( event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_ENTERING_WORLD") then
-		local curZone = GetRealZoneText();
-		if( (curZone ~= nil) and curZone == FWG_FELWOOD_MAPNAME) then
+		if (FelwoodGather_IsActivate()) then
 			if(FelwoodGatherMap_Config.autoshow == true) then
 				FelwoodGatherMap_ShowFrame();
 			end
 		else
 			FWG_Frame:Hide();
 		end
-	elseif ( event == "PARTY_MEMBERS_CHANGED" ) then
---		FelwoodGatherMap_CheckParty();
 	else
 		FelwoodGather_Print("Unknown event: "..event);
 	end
@@ -443,8 +475,7 @@ function FelwoodGatherMap_ToggleMapWindow()
 	if (FWG_Frame:IsVisible()) then
 		FWG_Frame:Hide();
 	else
-		local curZone = GetRealZoneText();
-		if( (curZone ~= nil) and curZone == FWG_FELWOOD_MAPNAME) then
+		if (FelwoodGather_IsActivate()) then
 			FelwoodGatherMap_ShowFrame();
 		else
 			FelwoodGather_Print(FELWOODGATHER_ONLY_IN_FELWOOD);
@@ -454,31 +485,28 @@ end
 
 
 
-function FelwoodGatherMap_ContextMenu_Initialize()
+function FelwoodGatherMap_ContextMenu_Initialize(self, level, value)
 	local info = {};
 
-	if (UIDROPDOWNMENU_MENU_LEVEL == 2) then
-	else
-		info.isTitle = true;
-		info.text = FELWOODGATHER_FELWOODGATHER.." "..FELWOODGATHER_VERSION;
-		UIDropDownMenu_AddButton(info);
+	info.isTitle = true;
+	info.text = FELWOODGATHER_FELWOODGATHER.." "..FELWOODGATHER_VERSION;
+	UIDropDownMenu_AddButton(info);
 
-		info = {};
-		info.text = FELWOODGATHER_LOCKWINDOW;
-		info.func = FelwoodGatherMap_Menu_ToggleLockWindow;
-		info.checked = FelwoodGatherMap_Config.lock;
-		UIDropDownMenu_AddButton(info);
+	info = {};
+	info.text = FELWOODGATHER_LOCKWINDOW;
+	info.func = FelwoodGatherMap_Menu_ToggleLockWindow;
+	info.checked = FelwoodGatherMap_Config.lock;
+	UIDropDownMenu_AddButton(info);
 
-		info = {};
-		info.text = FELWOODGATHER_MAPCONFIG;
-		info.func = FelwoodGatherMap_ToggleMapConfigWindow;
-		UIDropDownMenu_AddButton(info);
+	info = {};
+	info.text = FELWOODGATHER_MAPCONFIG;
+	info.func = FelwoodGatherMap_ToggleMapConfigWindow;
+	UIDropDownMenu_AddButton(info);
 
-		info = {};
-		info.func = FelwoodGather_ShareTimer;
-		info.text = FELWOODGATHER_SHARETIMER;
-		UIDropDownMenu_AddButton(info);
-	end
+	info = {};
+	info.func = FelwoodGather_ShareTimer;
+	info.text = FELWOODGATHER_SHARETIMER;
+	UIDropDownMenu_AddButton(info);
 end
 
 function FelwoodGatherMap_ToggleMapConfigWindow()
@@ -502,9 +530,11 @@ function FelwoodGatherMap_OnContextMenu(button)
 end
 
 function FelwoodGatherMap_Options_OnLoad()
-	UIPanelWindows['FelwoodGatherMap_OptionsFrame'] = {area = 'center', pushable = 0};
+	if (UIPanelWindows) then
+		UIPanelWindows['FelwoodGatherMap_OptionsFrame'] = {area = 'center', pushable = 0};
+	end
 	FelwoodGatherMap_OptionsFrameTitle:SetText(FELWOODGATHERMAP_OPTIONS);
-	
+
 end
 
 function FelwoodGatherMap_Options_Init()

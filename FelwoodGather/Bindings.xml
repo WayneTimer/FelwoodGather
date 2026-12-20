@@ -1,12 +1,8 @@
 <Bindings>
-	<Binding name="FELWOODGATHER_TOGGLE_CONFIG_WINDOW" header="FELWOODGATHER" runOnUp="true">
-		if ( keystate == "down" ) then
-			FelwoodGather_ToggleConfigWindow();
-		end
+	<Binding name="FELWOODGATHER_TOGGLE_CONFIG_WINDOW" header="FELWOODGATHER">
+		FelwoodGather_ToggleConfigWindow();
 	</Binding>
-	<Binding name="FELWOODGATHER_COUNTDOWN" runOnUp="true">
-		if ( keystate == "down" ) then
-			FelwoodGather_PickupCountDown(true);
-		end
+	<Binding name="FELWOODGATHER_COUNTDOWN">
+		FelwoodGather_PickupCountDown(true);
 	</Binding>
 </Bindings>
